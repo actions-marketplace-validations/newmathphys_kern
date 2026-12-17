@@ -363,6 +363,10 @@ class Fault:
 
 
 FAULTABLE = [
+    # #B4: кейс `mcp-all-tools` правит ДИСПЕТЧЕР `kerna_main` (убирает флаг из
+    # EXTRACTOR_FLAGS) — файл обязан быть в списке, иначе подсадка осталась бы
+    # в дереве (класс #48/#225).
+    "tools/kerna_main.py",
     # v2.9: кейс json-contract правит САМУ проверку контракта (без пересборки
     # Zig) — файл обязан быть в списке, иначе подсадка осталась бы в дереве.
     "tools/json_contract_check.py",
@@ -569,6 +573,7 @@ FAULTABLE = [
     "src/binlevel_probe.zig",
     "src/verifier/admission_gate.zig",
     "src/verifier/array_theory.zig",
+    "src/verifier/dag_check.zig",
     "src/tests/litmus_memory_test.zig",
     "src/smt_bench.zig",
     "src/smt_stress.zig",
@@ -1559,12 +1564,23 @@ def case_grep_vacuity():
     Теперь цель ходит через `tools/run_filtered.py`, который ТРЕБУЕТ
     наличия тестов по фильтру.
     """
-    p = ROOT / "src" / "verifier" / "array_theory.zig"
-    touch("src/verifier/array_theory.zig")
-    s = p.read_text(encoding="utf-8")
-    if 'test "ARRAY' not in s:
+    # ИЗМЕРЕНО (2026-12-17): кейс ломал ТОЛЬКО `array_theory.zig`, а фильтр
+    # `ARRAY` находил ещё 6 тестов в `dag_check.zig` (ROW-hit/ROW-else и их
+    # саботажи, добавленные в v2.10) — цель оставалась ЗЕЛЁНОЙ, и кейс стал
+    # ВАКУУМНЫМ. Теперь переименовываются ARRAY-тесты во ВСЕХ файлах src/:
+    # кейс доказывает именно то, что заявлено — «если ARRAY-тестов не осталось,
+    # цель обязана покраснеть».
+    targets = sorted(ROOT.glob("src/**/*.zig"))
+    hit = 0
+    for p in targets:
+        if 'test "ARRAY' not in p.read_text(encoding="utf-8", errors="replace"):
+            continue
+        touch(str(p.relative_to(ROOT)))
+        s = p.read_text(encoding="utf-8")
+        p.write_text(s.replace('test "ARRAY', 'test "ZZZ_'), encoding="utf-8")
+        hit += 1
+    if hit == 0:
         return None
-    p.write_text(s.replace('test "ARRAY', 'test "ZZZ_'), encoding="utf-8")
     return "make arrays"
 
 
@@ -2560,6 +2576,34 @@ def case_xray_precision():
     return "make xray-precision"
 
 
+def case_multi_ensures():
+    """#B1 SABOTAGE: несколько `@kern:ensures` снова «последняя выигрывает».
+
+    ЛОМАЕМ РОВНО починенное: конъюнкция заменяется выбором ПОСЛЕДНЕЙ строки,
+    то есть возвращается P0-дыра звучности (полевой прогон RII VPN): ложное
+    первое постусловие молча выкидывается, контракт получает `proven`.
+    Гейт `make multi-ensures-check` обязан покраснеть.
+    """
+    patch("tools/kern_contracts.py",
+          "        ens = _join_contracts(enss)",
+          "        ens = (enss[-1] if enss else None)  # ЛОМАЕМ (#B1)")
+    return "make multi-ensures-check"
+
+
+def case_mcp_all_tools():
+    """#B4 SABOTAGE: инструмент MCP теряет свой флаг в диспетчере `kerna`.
+
+    ЛОМАЕМ РОВНО починенное: `--rlvr-reward` выпадает из `EXTRACTOR_FLAGS`,
+    и `kerna mcp` снова уводит его в СКАНЕР папки — ровно то, из-за чего в
+    опубликованном v2.9.1 падали 2 инструмента из 9 (`unrecognized arguments`).
+    Гейт `make mcp-all-tools-check` обязан покраснеть.
+    """
+    patch("tools/kerna_main.py",
+          '"--rlvr-reward"',
+          '"--rlvr-reward-DISABLED"  # ЛОМАЕМ (#B4)')
+    return "make mcp-all-tools-check"
+
+
 def case_evidence_trust():
     """#474 SABOTAGE: у `PROVEN` снимается число доверенных шагов.
 
@@ -3281,7 +3325,11 @@ def case_smtlib_proof_depth():
           "pub const MAX_SEXP_DEPTH: u32 = if (builtin.target.cpu.arch.isWasm()) 4096 else 16384;",
           "pub const MAX_SEXP_DEPTH: u32 = if (builtin.target.cpu.arch.isWasm()) 4096 else 4096;"
           "   // ЛОМАЕМ (#371 B / #479)")
-    return ("zig build && KERN_SMTLIB4_ONLY=QF_BV "
+    # ИЗМЕРЕНО (2026-12-17, шаг 1c): после перевода `prove` на DAG СТАРЫЙ
+    # парсер (и его предел 4096) по умолчанию НЕ используется — кейс стал
+    # ВАКУУМНЫМ. Предел принадлежит старому пути, который остаётся доступным
+    # (`KERN_OLD_ENGINE=1`) и обязан быть звучивым; кейс проверяет ИМЕННО его.
+    return ("zig build && KERN_OLD_ENGINE=1 KERN_SMTLIB4_ONLY=QF_BV "
             "KERN_SMTLIB4_PROOF_TIMEOUT=120 make smtlib-proof-check")
 
 
@@ -5239,6 +5287,10 @@ CASES = [
     ("xray-float-skip", "f64 falls back into i64 -> false division-by-zero (#472)",
      case_xray_float_skip),
     ("evidence-trust", "`PROVEN` loses the trusted-step count (#474)", case_evidence_trust),
+    ("multi-ensures", "Несколько @kern:ensures снова «последняя выигрывает» (#B1)",
+     case_multi_ensures),
+    ("mcp-all-tools", "Инструмент MCP теряет флаг в диспетчере kerna (#B4)",
+     case_mcp_all_tools),
     ("xray-precision", "A guard is dropped -> a FALSE accusation on clean code (#475)",
      case_xray_precision),
     ("spawn-timeout", "A subprocess loses its timeout -> the gate can hang forever (#477)",
@@ -5883,39 +5935,65 @@ def _reexec_in_worktree() -> int | None:
             except ValueError:
                 _jobs = 1
     _wts: list[Path] = []
-    for _k in range(_jobs):
-        _w = wt if _jobs == 1 else (tmp / f"wt{_k}")
-        _r = _sp.run(["git", "worktree", "add", "--detach", str(_w), "HEAD"],
-                     cwd=str(ROOT), capture_output=True, text=True)
-        if _r.returncode != 0:
-            print(f"  [!] #630: worktree не создан ({_r.stderr.strip()[:80]}) — "
-                  "стенд идёт в живом дереве (изоляция недоступна)")
-            for _ww in _wts:
-                _sp.run(["git", "worktree", "remove", "--force", str(_ww)],
-                        cwd=str(ROOT), capture_output=True, text=True)
-            _sh.rmtree(tmp, ignore_errors=True)
-            return None
-        _wts.append(_w)
-    _procs = []
-    for _kk, _ww in enumerate(_wts):
-        _env = dict(os.environ)
-        _env["KERN_CANFAIL_ISOLATED"] = "1"
-        _env["KERN_CANFAIL_WORKTREE"] = str(_ww)
-        if _jobs > 1:
-            _env["KERN_CANFAIL_SHARD"] = f"{_kk}/{_jobs}"
-        _argv = [sys.executable, str(_ww / "tools" / "canfail.py"), *sys.argv[1:]]
-        _procs.append(_sp.Popen(_argv, cwd=str(_ww), env=_env))
+
+    def _cleanup() -> None:
+        for _ww in _wts:
+            _sp.run(["git", "worktree", "remove", "--force", str(_ww)],
+                    cwd=str(ROOT), capture_output=True, text=True)
+        # prune: снимает записи в .git/worktrees, если каталог уже удалён
+        # (например, предыдущим ПРЕРВАННЫМ прогоном).
+        _sp.run(["git", "worktree", "prune", "--expire=now"],
+                cwd=str(ROOT), capture_output=True, text=True)
+        _sh.rmtree(tmp, ignore_errors=True)
+
+    # ДЕФЕКТ (#A0, ИЗМЕРЕНО 2026-12-17): `finally` не выполнялся при SIGTERM/SIGKILL
+    # группы процессов. Каждый прерванный прогон оставлял worktree ~3 ГБ в /tmp
+    # (tmpfs!) и запись в `.git/worktrees` — два таких прогона заняли 6.4 ГБ ОЗУ.
+    # Теперь сигналы превращаются в ВЫХОД через SystemExit, а `finally` ниже
+    # ОБЯЗАН выполниться (это и есть уборка по тому же образцу, что в Makefile:72).
+    _prev = {}
+    for _sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        def _h(_signum, _frame, _s=_sig):  # noqa: ANN001 — обработчик сигнала
+            raise SystemExit(128 + int(_s))
+        try:
+            _prev[_sig] = signal.signal(_sig, _h)
+        except (ValueError, OSError):   # не главный поток / сигнал недоступен
+            pass
+
     try:
+        # ПЕРЕД созданием — убрать записи от прерванных прогонов.
+        _sp.run(["git", "worktree", "prune", "--expire=now"],
+                cwd=str(ROOT), capture_output=True, text=True)
+        for _k in range(_jobs):
+            _w = wt if _jobs == 1 else (tmp / f"wt{_k}")
+            _r = _sp.run(["git", "worktree", "add", "--detach", str(_w), "HEAD"],
+                         cwd=str(ROOT), capture_output=True, text=True)
+            if _r.returncode != 0:
+                print(f"  [!] #630: worktree не создан ({_r.stderr.strip()[:80]}) — "
+                      "стенд идёт в живом дереве (изоляция недоступна)")
+                return None
+            _wts.append(_w)
+        _procs = []
+        for _kk, _ww in enumerate(_wts):
+            _env = dict(os.environ)
+            _env["KERN_CANFAIL_ISOLATED"] = "1"
+            _env["KERN_CANFAIL_WORKTREE"] = str(_ww)
+            if _jobs > 1:
+                _env["KERN_CANFAIL_SHARD"] = f"{_kk}/{_jobs}"
+            _argv = [sys.executable, str(_ww / "tools" / "canfail.py"), *sys.argv[1:]]
+            _procs.append(_sp.Popen(_argv, cwd=str(_ww), env=_env))
         # rc — МАКСИМУМ по воркерам: падение любого шарда = падение прогона.
         rc = 0
         for _p in _procs:
             rc = max(rc, _p.wait())
+        return rc
     finally:
-        for _ww in _wts:
-            _sp.run(["git", "worktree", "remove", "--force", str(_ww)],
-                    cwd=str(ROOT), capture_output=True, text=True)
-        _sh.rmtree(tmp, ignore_errors=True)
-    return rc
+        _cleanup()
+        for _sig, _old in _prev.items():
+            try:
+                signal.signal(_sig, _old)
+            except (ValueError, OSError):
+                pass
 
 
 if __name__ == "__main__":

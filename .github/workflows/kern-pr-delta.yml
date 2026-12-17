@@ -44,14 +44,14 @@ jobs:
 
       - name: Upload SARIF to code scanning
         if: always() && hashFiles('kern-delta.sarif') != ''
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: kern-delta.sarif
           category: kern-delta
 
       - name: Keep the delta report as an artifact
         if: always() && hashFiles('kern-delta.sarif') != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: kern-delta-${{ github.event.pull_request.number }}
           path: |

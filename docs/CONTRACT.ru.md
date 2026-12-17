@@ -1,6 +1,6 @@
 # KERN — контракт проекта (СГЕНЕРИРОВАНО, не редактировать)
 
-Сгенерировано `tools/gen_contract.py` в 2026-12-16T11:32:42Z из источников, перечисленных ниже. Каждое число и каждое имя
+Сгенерировано `tools/gen_contract.py` в 2026-12-17T09:46:12Z из источников, перечисленных ниже. Каждое число и каждое имя
 здесь прочитаны из репозитория; вручную не написано ничего. Правите источники — запускаете
 `make contract`; CI запускает `make contract-check`, который падает на расхождении.
 
@@ -12,9 +12,9 @@
 | Вердикт | Вхождений в коде | Что это значит для читателя |
 |---|--:|---|
 | `PROVEN` | 29 |
-| `REFUTED` | 14 |
-| `SKIP` | 75 |
-| `UNKNOWN` | 18 |
+| `REFUTED` | 15 |
+| `SKIP` | 76 |
+| `UNKNOWN` | 19 |
 
 Четвёртый ответ — «не знаю» — не является отказом: `SKIP` и `UNKNOWN` существуют именно
 затем, чтобы третий ответ нельзя было подменить первым.
@@ -24,15 +24,15 @@
 | Счётчик | Значение |
 |---|--:|
 | `version` | v2.9.1 |
-| `core_tests` | 606 |
+| `core_tests` | 636 |
 | `next_tests` | 53 |
-| `catalog` | 637 |
-| `check_targets` | 228 |
-| `canfail_cases` | 275 |
-| `mutation_sites` | 1862 |
-| `registry_targets` | 319 |
+| `catalog` | 667 |
+| `check_targets` | 230 |
+| `canfail_cases` | 277 |
+| `mutation_sites` | 1871 |
+| `registry_targets` | 321 |
 | `cross_arch_passed` | 443 |
-| `anchors` | 228 |
+| `anchors` | 230 |
 
 ## 3. Где кончается доверие (названные границы из `KNOWN_LIMITATIONS.md`)
 
@@ -48,7 +48,7 @@
 ## 4. Цели и их классификация (`tools/registry.py`)
 
 | `BUILD` | 14 |
-| `CHECK` | 229 |
+| `CHECK` | 231 |
 | `EXTERNAL` | 5 |
 | `MEASURE` | 4 |
 | `META` | 68 |
@@ -97,8 +97,8 @@
 
 | Источник | sha256 |
 |---|---|
-| `docs/facts.json` | `ece2f9ef7d52a275` |
-| `docs/CAPABILITY_STATUS.md` | `d1538e8889e460d0` |
+| `docs/facts.json` | `3c017b84de211ede` |
+| `docs/CAPABILITY_STATUS.md` | `2a0c27c96adfa09e` |
 | `formal/certification/KNOWN_LIMITATIONS.md` | `9f08347bdab41dfd` |
 | `docs/evidence/` | `—` |
 | `src/` | `—` |

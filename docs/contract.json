@@ -1,15 +1,15 @@
 {
  "schema": "kern.contract/1",
- "generated_at": "2026-12-16T11:32:42Z",
+ "generated_at": "2026-12-17T09:46:12Z",
  "generator": "tools/gen_contract.py",
  "sources": [
   {
    "path": "docs/facts.json",
-   "sha256": "ece2f9ef7d52a275c242d52be426ab71ab0dcdc630165e14026bf58887ec7bd4"
+   "sha256": "3c017b84de211edef0b0543d68732cb73ac364034dad169016d9c649223e1b88"
   },
   {
    "path": "docs/CAPABILITY_STATUS.md",
-   "sha256": "d1538e8889e460d09a5225fa4c0fa7a7d2eb50b967c2832af0a33da73e627bd7"
+   "sha256": "2a0c27c96adfa09e059faeb1fac88fe47fc56dcc39dca571741e37859d43882f"
   },
   {
    "path": "formal/certification/KNOWN_LIMITATIONS.md",
@@ -33,30 +33,30 @@
    "occurrences_in_code": 29
   },
   "REFUTED": {
-   "occurrences_in_code": 14
+   "occurrences_in_code": 15
   },
   "SKIP": {
-   "occurrences_in_code": 75
+   "occurrences_in_code": 76
   },
   "UNKNOWN": {
-   "occurrences_in_code": 18
+   "occurrences_in_code": 19
   }
  },
  "facts": {
   "version": "v2.9.1",
-  "core_tests": 606,
+  "core_tests": 636,
   "next_tests": 53,
-  "catalog": 637,
-  "check_targets": 228,
-  "canfail_cases": 275,
-  "mutation_sites": 1862,
+  "catalog": 667,
+  "check_targets": 230,
+  "canfail_cases": 277,
+  "mutation_sites": 1871,
   "mutation_files": 21,
-  "registry_targets": 319,
+  "registry_targets": 321,
   "meta_targets": 68,
   "build_targets": 14,
   "cross_arch_passed": 443,
   "cross_arch_skipped": 8,
-  "anchors": 228,
+  "anchors": 230,
   "max_defect": 688,
   "lean_theorems": 147,
   "quixbugs": {
@@ -77,7 +77,7 @@
   "8.5 Что НЕ утверждается"
  ],
  "registry": {
-  "CHECK": 229,
+  "CHECK": 231,
   "BUILD": 14,
   "META": 68,
   "MEASURE": 4,
@@ -194,11 +194,11 @@
   },
   {
    "file": "core_tests.log",
-   "bytes": 80803
+   "bytes": 84721
   },
   {
    "file": "core_tests_relsafe.log",
-   "bytes": 80826
+   "bytes": 84744
   },
   {
    "file": "cross_arch.log",
@@ -486,11 +486,11 @@
   },
   {
    "file": "index.json",
-   "bytes": 82415
+   "bytes": 83007
   },
   {
    "file": "index.md",
-   "bytes": 27778
+   "bytes": 28012
   },
   {
    "file": "juliet_real_cwe190.log",

@@ -10,28 +10,28 @@
 
 | Class | Count | Meaning |
 | --- | --- | --- |
-| Targets, total | <!-- fact:registry_targets -->319 | every goal this repository claims to verify |
-| CHECK | <!-- fact:check_targets -->228 | must be able to fail |
+| Targets, total | <!-- fact:registry_targets -->321 | every goal this repository claims to verify |
+| CHECK | <!-- fact:check_targets -->230 | must be able to fail |
 | MEASURE | 4 | cannot fail — therefore not a proof |
 | BUILD | <!-- fact:build_targets -->14 | L0 only: it compiles |
 | EXTERNAL | 5 | third-party / cross-architecture |
 | META | <!-- fact:meta_targets -->68 | harness, generators, guards |
 
-Can-fail cases: **<!-- fact:canfail_cases -->275**, of which
-**228/228** CHECK targets have a non-vacuous "can fail" proof.
+Can-fail cases: **<!-- fact:canfail_cases -->277**, of which
+**230/230** CHECK targets have a non-vacuous "can fail" proof.
 
 ## Measured facts
 
 | Fact | Value |
 | --- | --- |
-| Core Zig tests | <!-- fact:core_tests -->606 (598 passed + 8 skipped, 0 failed) |
+| Core Zig tests | <!-- fact:core_tests -->636 (628 passed + 8 skipped, 0 failed) |
 | KERN-Next tests | <!-- fact:next_tests -->53 |
-| Full test catalog | <!-- fact:catalog -->637 |
+| Full test catalog | <!-- fact:catalog -->667 |
 | Lean 4 | <!-- fact:lean_theorems -->147 theorems in 8 files, 0 sorry |
-| Mutations killed | <!-- fact:mutation_sites -->1862 / 1862 across 21 files |
+| Mutations killed | <!-- fact:mutation_sites -->1871 / 1871 across 21 files |
 | Cross-architecture | <!-- fact:cross_arch_passed -->443 passed / <!-- fact:cross_arch_skipped -->8 skipped / 0 failed |
 | QuixBugs | <!-- fact:quixbugs.smt -->6/40 formal SMT · <!-- fact:quixbugs.differential -->40/40 live differential (29 value + 10 crash + 1 hang) · <!-- fact:quixbugs.explored -->0 EXPLORED |
-| Literal anchors | <!-- fact:anchors -->228 |
+| Literal anchors | <!-- fact:anchors -->230 |
 | Version | `v2.9.1` |
 
 ## Defect journal
