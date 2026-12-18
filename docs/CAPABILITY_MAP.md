@@ -83,7 +83,7 @@ Columns: **target** — what runs; **canfail case** — proof the target CAN go 
 | `mcp-selftest` | `kern-guard`, `mcp-selftest` | — | `make mcp-selftest` |
 | `test-next` | `skip-exit-n`, `test-next` | — | `make test-next` |
 
-## E3. Defence against AI sabotage (L5) (52)
+## E3. Defence against AI sabotage (L5) (53)
 
 | Target (CHECK) | canfail case | Protects | Command |
 |:--|:--|:--|:--|
@@ -100,6 +100,7 @@ Columns: **target** — what runs; **canfail case** — proof the target CAN go 
 | `chc-bench` | `chc-bench` | — | `make chc-bench` |
 | `contract-check` | `contract-guard` | — | `make contract-check` |
 | `contracts-lock-check` | `contract-lock`, `contract-lock-coarse` | — | `make contracts-lock-check` |
+| `dag-budget-check` | `dag-budget-check` | #345 | `make dag-budget-check` |
 | `double-spend-check` | `double-spend-check` | — | `make double-spend-check` |
 | `dst-check` | `dst-check` | — | `make dst-check` |
 | `evidence-index-check` | `evidence-index-guard` | — | `make evidence-index-check` |
@@ -274,11 +275,11 @@ Columns: **target** — what runs; **canfail case** — proof the target CAN go 
 
 ## Registry parity
 
-Targets in the map: **231**; class CHECK in `registry.py`: **231**;
-`CASE_TARGET` records: **277** (make-executable **273**); without a case outside `NO_CASE_OK`: **0**.
+Targets in the map: **232**; class CHECK in `registry.py`: **232**;
+`CASE_TARGET` records: **278** (make-executable **274**); without a case outside `NO_CASE_OK`: **0**.
 
 
-core <!-- fact:core_tests -->641 · next <!-- fact:next_tests -->53 · catalog <!-- fact:catalog -->672 ·
-CHECK targets <!-- fact:check_targets -->230 · can-fail cases <!-- fact:canfail_cases -->277 ·
-anchors <!-- fact:anchors -->230 · registry targets <!-- fact:registry_targets -->321 · META <!-- fact:meta_targets -->68 ·
+core <!-- fact:core_tests -->644 · next <!-- fact:next_tests -->53 · catalog <!-- fact:catalog -->675 ·
+CHECK targets <!-- fact:check_targets -->231 · can-fail cases <!-- fact:canfail_cases -->278 ·
+anchors <!-- fact:anchors -->231 · registry targets <!-- fact:registry_targets -->322 · META <!-- fact:meta_targets -->68 ·
 Lean theorems <!-- fact:lean_theorems -->147 · QuixBugs SMT <!-- fact:quixbugs.smt -->6 · QuixBugs differential <!-- fact:quixbugs.differential -->40
