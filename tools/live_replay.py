@@ -36,13 +36,13 @@ WANT = {"div0": "ZeroDivisionError", "bounds": "IndexError",
         "none_attr": "AttributeError", "none_type": "TypeError"}
 
 LINE_CRASH = re.compile(
-    r"^(.*?):\s*\[(CRASH|BOUNDS) PATH\]\s+(\w+):\s+строка\s+(\d+)\s+—\s+(.*)$")
+    r"^(.*?):\s*\[(CRASH|BOUNDS) PATH\]\s+(\w+):\s+(?:строка|line)\s+(\d+)\s+—\s+(.*)$")
 LINE_CRASH_BARE = re.compile(
-    r"^\s*\[(CRASH|BOUNDS) PATH\]\s+(\w+):\s+строка\s+(\d+)\s+—\s+(.*)$")
+    r"^\s*\[(CRASH|BOUNDS) PATH\]\s+(\w+):\s+(?:строка|line)\s+(\d+)\s+—\s+(.*)$")
 LINE_BOUNDS_BARE = re.compile(
-    r"^\s*\[BOUNDS PATH\]\s+(\w+):\s+`(.*?)`\s+\(строка\s+(\d+)\)\s+—\s+(.*)$")
+    r"^\s*\[BOUNDS PATH\]\s+(\w+):\s+`(.*?)`\s+\((?:строка|line)\s+(\d+)\)\s+—\s+(.*)$")
 LINE_BOUNDS = re.compile(
-    r"^(.*?):\s*\[BOUNDS PATH\]\s+(\w+):\s+`(.*?)`\s+\(строка\s+(\d+)\)\s+—\s+(.*)$")
+    r"^(.*?):\s*\[BOUNDS PATH\]\s+(\w+):\s+`(.*?)`\s+\((?:строка|line)\s+(\d+)\)\s+—\s+(.*)$")
 MODEL = re.compile(r"([A-Za-z_][A-Za-z_0-9]*)\s*=\s*(-?\d+)")
 
 
@@ -72,15 +72,18 @@ def parse_findings(text: str, default_path: str = "") -> list:
                     path = default_path
         if cls == "BOUNDS":
             kind = "bounds"
-        elif "деление на ноль" in text:
+        elif "деление на ноль" in text or "division by zero" in text:
             kind = "div0"
-        elif "разыменование None" in text:
+        elif "разыменование None" in text or "None dereference" in text:
             kind = "none_attr" if "AttributeError" in text else "none_type"
         else:
             kind = "other"
         model = {}
-        if "КОНТРПРИМЕР" in text:
-            body = text.split("КОНТРПРИМЕР", 1)[1]
+        # Маркер двуязычен: RU-дефолт `[КОНТРПРИМЕР]`, EN-режим `[COUNTEREXAMPLE]`
+        # (#769/б). Парсер обязан понимать оба: иначе прогон в EN терял бы модели.
+        _tag = "КОНТРПРИМЕР" if "КОНТРПРИМЕР" in text else "COUNTEREXAMPLE"
+        if _tag in text:
+            body = text.split(_tag, 1)[1]
             model = {k: int(v) for k, v in MODEL.findall(body)}
         key = (path.strip(), fn, int(line), kind)
         if key in seen:
@@ -398,6 +401,13 @@ def resolve(mod, sig):
         except Exception:
             return None, "no_instance:%s" % sig["qualname"]
         obj = getattr(inst, sig["qualname"].split(".")[-1])
+    # ДЕФЕКТ #770 (ИЗМЕРЕНО на `gruns/furl`: 3 из 3 находок уходили с ПУСТОЙ
+    # причиной «NOT_REPLAYABLE :: »): `getattr` для PROPERTY исполняет её тело и
+    # может вернуть `None` на неинициализированном объекте. Тогда «не нашли» и
+    # «нашли пустоту» были неразличимы — отчёт молчал о причине, а по нашему
+    # правилу причина обязана быть названа.
+    if obj is None:
+        return None, "resolved_none:%s" % sig["qualname"]
     return obj, ""
 
 
@@ -607,7 +617,9 @@ def replay_one(finding, mod, sig):
         return "NOT_REPLAYABLE", "no_body_on_line"
     obj, err = resolve(mod, sig)
     if obj is None:
-        return "NOT_REPLAYABLE", err
+        # #770: причина обязана быть названа ВСЕГДА (пустая строка = неотличимо
+        # от «не проверяли»).
+        return "NOT_REPLAYABLE", (err or "unresolved:" + str(sig.get("qualname", "?")))
     # ЗАМОК 4 (Окно №28): нет края из Z3 — нет трофея. Шаблонные 'abc'/{'a':1}
     # дают падения, которые к делу не относятся. 0-аргументные вызовы и модели
     # с kern_len_*/len_self (boltons IndexedSet.pop) остаются законными.
@@ -644,7 +656,7 @@ def replay_one(finding, mod, sig):
             return "CONFIRMED", "%s kwargs=%s tb=%d" % (
                 sig["qualname"], _short(kwargs), tb_line)
     if not tried:
-        return "NOT_REPLAYABLE", "needs " + ",".join(blocked)
+        return "NOT_REPLAYABLE", "needs " + (",".join(blocked) or "unknown_reason")
     got, tb_line, inside, msg = invoke(obj, tried[0], {"path": finding["path"], "fn": finding["fn"], "lineno": sig["lineno"], "end_lineno": sig["end_lineno"]})
     if _is_type_artifact(got, msg, tried[0]):
         return "TYPE_ARTIFACT", "%s kwargs=%s: %s" % (
@@ -792,6 +804,8 @@ def selftest():
     bad = 0
     bad += selftest_resolver(work)
     bad += selftest_illegal_by_ann()
+    bad += selftest_parse_bilingual()
+    bad += selftest_reason_named()
     for name, fn, text, model, want in CASES:
         f = {"path": str(work / name), "kind": ("div0" if "деление" in text else "bounds"),
              "fn": fn, "line": 1, "text": text, "model": model}
@@ -813,8 +827,84 @@ def selftest():
     else:
         print("[FAIL] artifact: классификатор ошибся (%s, %s)" % (_art, _not_art))
         bad += 1
-    print("[LIVE-REPLAY-SELFTEST] точек %d | провалов %d" % (len(CASES) + 4, bad))
+    print("[LIVE-REPLAY-SELFTEST] точек %d | провалов %d" % (len(CASES) + 6, bad))
     return 0 if bad == 0 else 1
+
+
+def selftest_parse_bilingual() -> int:
+    """ДВУСТОРОННЯЯ проверка парсера: RU и EN дают ОДНУ находку (#769/б).
+
+    ЗАЧЕМ. MCP по умолчанию говорит по-английски, и `kern_guard` разбирает ВЫВОД
+    ядра. Когда print-сайты стали двуязычными, русскоязычные регулярки
+    (`строка (\\d+) —`, `деление на ноль`) перестали матчить EN-строки, и
+    `kern_guard -> ZeroDivisionError` отдавал `[CLEAN]`. Поймал `mcp_selftest`,
+    а не гейт вывода: вывод был чистым, сломался ПОТРЕБИТЕЛЬ вывода.
+    Здесь стерегутся оба направления и негативный контроль: строка без причины
+    НЕ должна выдавать себя за div0.
+    """
+    ru_div = ("  [CRASH PATH] div_unguarded: строка 5 — возможно деление на ноль: b == 0")
+    en_div = ("  [CRASH PATH] div_unguarded: line 5 — possible division by zero: b == 0")
+    ru_bo = ("  [BOUNDS PATH] idx: `data[i]` (строка 18) — возможен выход за границы "
+             "0..2; контрпример: [КОНТРПРИМЕР] i = -1, kern_len_data = 3")
+    en_bo = ("  [BOUNDS PATH] idx: `data[i]` (line 18) — possible out-of-bounds "
+             "0..2; counterexample: [COUNTEREXAMPLE] i = -1, kern_len_data = 3")
+    other = "  [CRASH PATH] f: line 3 — переполнение типа `i32` в `-x`"
+    bad = 0
+
+    def one(text, path="t.py"):
+        rows = parse_findings(text, path)
+        return rows[0] if rows else None
+
+    a, b = one(ru_div), one(en_div)
+    if not (a and b and a["kind"] == b["kind"] == "div0"
+            and a["fn"] == b["fn"] == "div_unguarded" and a["line"] == b["line"] == 5):
+        print(f"[FAIL] bilingual div0: RU={a} EN={b}")
+        bad += 1
+    a, b = one(ru_bo), one(en_bo)
+    if not (a and b and a["kind"] == b["kind"] == "bounds"
+            and a["line"] == b["line"] == 18 and a["model"] == b["model"]
+            and a["model"] == {"i": -1, "kern_len_data": 3}):
+        print(f"[FAIL] bilingual bounds/model: RU={a} EN={b}")
+        bad += 1
+    c = one(other)
+    if not (c and c["kind"] == "other"):
+        print(f"[FAIL] негативный контроль: строка без причины дала {c}")
+        bad += 1
+    if bad == 0:
+        print("[OK] parser: RU/EN -> одна находка, модель из обоих маркеров, "
+              "без причины -> other")
+    return bad
+
+
+def selftest_reason_named() -> int:
+    """#770: `NOT_REPLAYABLE` обязана нести ИМЯ причины (пустая = «не проверяли»).
+
+    ИЗМЕРЕНО на `gruns/furl`: три находки уходили как `NOT_REPLAYABLE :: ` —
+    пустая причина, и по отчёту нельзя было понять, чего именно не хватило.
+    Корень: `getattr` по PROPERTY исполняет её тело и на неинициализированном
+    объекте возвращает `None`, а `resolve` отдавал `(None, "")`.
+    """
+    class _Holder:
+        @property
+        def val(self):        # property, которая законно отдаёт None
+            return None
+
+    sig = {"qualname": "val", "lineno": 1, "first_lineno": 1, "end_lineno": 1,
+           "static": False, "classm": False, "names": ["val"], "anns": {}}
+    bad = 0
+    obj, err = resolve(_Holder(), sig)
+    if obj is not None or not err:
+        print(f"[FAIL] resolved_none: obj={obj!r}, причина={err!r}")
+        bad += 1
+    finding = {"kind": "none_type", "fn": "val", "line": 1,
+               "path": "<selftest>", "text": ""}
+    verdict, detail = replay_one(finding, _Holder(), sig)
+    if verdict != "NOT_REPLAYABLE" or not str(detail).strip():
+        print(f"[FAIL] пустая причина: {verdict!r} :: {detail!r}")
+        bad += 1
+    if bad == 0:
+        print("[OK] reason: NOT_REPLAYABLE несёт имя причины (#770)")
+    return bad
 
 
 def scan(target):

@@ -167,13 +167,13 @@ xray-overflow-check rc=0, xray-precision rc=0 (ловушки 0/1/1, buggy 5/5, 
 
 ## Проверяемые факты (сверяются гейтом `make docs-parity`)
 
-- тесты ядра <!-- fact:core_tests -->644
+- тесты ядра <!-- fact:core_tests -->645
 - тесты next <!-- fact:next_tests -->53
-- каталог <!-- fact:catalog -->675
-- CHECK-цели <!-- fact:check_targets -->231
-- can-fail кейсы <!-- fact:canfail_cases -->278
-- анкоры <!-- fact:anchors -->231
-- цели реестра <!-- fact:registry_targets -->322
+- каталог <!-- fact:catalog -->676
+- CHECK-цели <!-- fact:check_targets -->232
+- can-fail кейсы <!-- fact:canfail_cases -->279
+- анкоры <!-- fact:anchors -->232
+- цели реестра <!-- fact:registry_targets -->323
 - META-цели <!-- fact:meta_targets -->68
 - теоремы Lean <!-- fact:lean_theorems -->147
 - QuixBugs SMT <!-- fact:quixbugs.smt -->6
