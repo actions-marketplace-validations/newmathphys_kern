@@ -53,7 +53,24 @@ SKIP_SEGMENTS = {"tests", "test", "testing", "scripts", "examples", "benchmarks"
 # Публичного API это не касается, значит каталоги сборки/инструментов надо отсеивать:
 # каталог `bin` в списке отсутствовал, остальные присутствовали.
 SKIP_SEGMENTS |= {"bin", "ci", "dev", "hack", "contrib", "vendor", "third_party"}
-SKIP_NAMES = ("conftest.py",)
+# ДЕФЕКТ #771 (ИЗМЕРЕНО на `linebender/kurbo`): каталоги `benches`/`bench` и файлы
+# `build.rs` в списке отсутствовали — из 51 отобранного файла ПЕРВЫЕ 12 были
+# бенчмарками (0.6–2.5 КБ), и бюджет `--max-files` уходил на них, а не на
+# библиотеку (`kurbo/src/bezpath.rs` 84 КБ, `common.rs` 41 КБ не достигались).
+SKIP_NAMES = ("conftest.py", "build.rs", "setup.py")
+SKIP_SEGMENTS |= {"benches", "bench_results", "fuzz", "fuzzing"}
+# ДЕФЕКТ #772 (ИЗМЕРЕНО 2026-12-21 на прогоне C/Zig): из 3 кандидатов ВСЕ ТРИ
+# пришли из служебных скриптов — `google/brotli` `research/brotlidump.py` (2) и
+# `oven-sh/bun` `misctools/lldb/lldb_webkit.py`. Это тот же урок, что `bin/`
+# (#38) и swc#12815: подача такого «бага» в upstream — готовый отказ, потому что
+# публичного API он не касается. Каталоги исследовательских/отладочных
+# инструментов отсеиваются целиком.
+SKIP_SEGMENTS |= {"research", "misctools", "dev-tools", "devtools", "maintainers"}
+# ДЕФЕКТ #773 (ИЗМЕРЕНО на `wez/wezterm`): репозиторий ВЕНДОРИТ зависимости
+# (`deps/cairo/cairo/src/cairo.c`), и по плотности функций первым сканировался
+# ЧУЖОЙ код — находка в нём не принадлежит цели (в upstream уйдёт не туда).
+# `vendor`/`third_party` в списке были, `deps`/`external`/`subprojects` — нет.
+SKIP_SEGMENTS |= {"deps", "external", "subprojects", "node_modules"}
 LIB_MANIFESTS = ("pyproject.toml", "setup.py", "setup.cfg", "Cargo.toml",
                  "build.zig", "CMakeLists.txt", "Makefile", "meson.build")
 
@@ -66,6 +83,38 @@ def is_public_path(path: Path) -> bool:
     if nm in SKIP_NAMES or nm.startswith("test_") or "_test." in nm:
         return False
     return True
+
+
+def _header_only_lib(root: Path) -> bool:
+    """Header-only библиотека (класс `nothings/stb`) — БЕЗ файла сборки.
+
+    ДЕФЕКТ #772 (ИЗМЕРЕНО на `nothings/stb`): замок «манифест в корне» отбросил
+    легитимную цель как `not_a_library` — у single-header библиотек манифеста НЕТ
+    вовсе (в корне только `*.h`, README и доки). ИЗМЕРЕНО на живом клоне:
+    19 файлов с ОПРЕДЕЛЕНИЯМИ функций (`stb_image.h` 278 КБ — 214 функций,
+    `stb_truetype.h` 209 КБ — 151).
+
+    Условия (не «на глаз»):
+      * ≥3 заголовка В КОРНЕ, в каждом есть ОПРЕДЕЛЕНИЕ функции (`{`, не `;`);
+      * суммарный объём ≥ `MIN_SRC_BYTES` (тот же замок «настоящий код»);
+      * есть README.
+    Списки/awesome/leetcode отсекаются отдельно (имя) и по объёму кода —
+    в `awesome-*` нет заголовков с телами функций.
+    """
+    if not any((root / n).exists() for n in ("README.md", "README", "README.txt")):
+        return False
+    total, with_bodies = 0, 0
+    for h in sorted(root.glob("*.h")):
+        try:
+            if h.stat().st_size > MAX_FILE_BYTES:
+                continue
+            text = h.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        total += len(text.encode("utf-8", "replace"))
+        if _C_FN_RE.search(text):
+            with_bodies += 1
+    return with_bodies >= 3 and total >= MIN_SRC_BYTES
 
 
 def is_library(root: Path) -> bool:
@@ -89,7 +138,9 @@ def is_library(root: Path) -> bool:
     if not has_manifest:
         has_manifest = _manifest_below(root)
     if not has_manifest:
-        return False
+        # ДЕФЕКТ #772: single-header библиотеки манифеста не имеют — судим по
+        # заголовкам с ОПРЕДЕЛЕНИЯМИ функций (см. `_header_only_lib`).
+        return _header_only_lib(root)
     src = [p for p in root.rglob("*")
            if p.suffix in SRC_EXT + (".h", ".hpp") and p.is_file()
            and not ({x.lower() for x in p.parts} & SKIP_SEGMENTS)]
@@ -324,7 +375,13 @@ def confirm_c(path: Path, finding: dict, work: Path) -> tuple:
         return "SMT_CANDIDATE", "not self-contained (" + why + ")"
     rc, out = _run([str(exe)], timeout=20)
     if rc != 0 and ("runtime error" in out or rc < 0):
-        return "RUNTIME_CONFIRMED", (out.strip().splitlines() or ["signal %d" % rc])[0][:120]
+        # ДЕФЕКТ #771 (ИЗМЕРЕНО): путь в диагностике UBSan обрезался ВМЕСТЕ с хвостом
+        # сообщения, и `hero_path.log` зависел от ДЛИНЫ `TMPDIR` (с длинным TMPDIR
+        # оставалось `…: runtime error: signe`). Лог свидетельства обязан быть
+        # независим от окружения: сначала нормализуем абсолютные пути, потом режем.
+        _line = (out.strip().splitlines() or ["signal %d" % rc])[0]
+        _line = re.sub(r"(?:/[\w.\-]+){2,}", "<tmp>", _line)
+        return "RUNTIME_CONFIRMED", _line[:120]
     return "SMT_CANDIDATE", "no runtime failure on the counterexample"
 
 
@@ -380,6 +437,33 @@ def _load_probes(path: str) -> dict:
     return {k.lower(): v for k, v in raw.items() if isinstance(v, dict)}
 
 
+_FN_RE = {
+    ".py": re.compile(r"^\s*(?:async\s+)?def\s+\w+", re.M),
+    ".rs": re.compile(r"\bfn\s+\w+"),
+    ".zig": re.compile(r"\bfn\s+\w+"),
+}
+# C/C++/ObjC: тело функции — строка «тип имя(аргументы) {», а не прототип с «;».
+_C_FN_RE = re.compile(r"^[A-Za-z_][\w\s\*]*\([^;{}]*\)\s*\{", re.M)
+
+
+def _fn_count(path: Path) -> int:
+    """Сколько ОПРЕДЕЛЕНИЙ функций в файле (0 = таблицы/амальгама/заголовок).
+
+    Читаем не всё: файл больше `MAX_FILE_BYTES` нам не нужен, а `--max-files` и так
+    ограничивает бюджет. Ошибки чтения не валят ночь — файл просто уходит в конец.
+    """
+    rx = _FN_RE.get(path.suffix)
+    try:
+        if path.stat().st_size > MAX_FILE_BYTES:
+            return 0
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return 0
+    if rx is None:
+        return len(_C_FN_RE.findall(text))
+    return len(rx.findall(text))
+
+
 def hunt_repo(repo: str, work_root: Path, max_files: int = 40) -> dict:
     """Один репозиторий: клон -> рентген -> подтверждение. Возвращает результат."""
     _blocked = HF.is_blocked(repo, HF.load_blocklist())
@@ -399,7 +483,15 @@ def hunt_repo(repo: str, work_root: Path, max_files: int = 40) -> dict:
     files = [p for p in dest.rglob("*")
              if p.suffix in SRC_EXT and p.is_file() and ".git" not in p.parts
              and is_public_path(p.relative_to(dest))]
-    files.sort(key=lambda p: p.stat().st_size)
+    # ДЕФЕКТ #771: СОРТИРОВКА ПО РАЗМЕРУ ОТБИРАЛА ХУДШИЕ ФАЙЛЫ.
+    # `files.sort(key=size)` + `files[:max_files]` сканировал САМЫЕ МАЛЕНЬКИЕ
+    # файлы: на `mimalloc` это была амальгама `src/static.c` (одни `#include`,
+    # `checked 0/0`), на `kurbo` — бенчмарки, на `image` — мелкие модули.
+    # Библиотека при этом не сканировалась ВООБЩЕ, и «0 находок» читалось как
+    # «код чист» — худший вид лжи отчёта.
+    # Теперь приоритет — ПЛОТНОСТЬ ФУНКЦИЙ (где живёт логика), а размер —
+    # лишь тай-брейк: файл без функций (амальгама/таблицы) уходит в конец.
+    files.sort(key=lambda p: (-_fn_count(p), p.stat().st_size))
     items, errors, artifacts, suppressed, misattributed = [], 0, 0, 0, 0
     illegal = 0  # #768: вход нарушил простую аннотацию -> не трофей
     for p in files[:max_files]:
@@ -467,6 +559,24 @@ def hunt_repo(repo: str, work_root: Path, max_files: int = 40) -> dict:
                               "line": f["line"], "fn": f["fn"], "detail": detail,
                               "model": f.get("model") or {}})
         elif p.suffix == ".rs":
+            # ДЕФЕКТ #773 (ИЗМЕРЕНО на `linebender/kurbo` и `image-rs/image`):
+            # ветка `.rs` судила ТОЛЬКО три закона law_hunter, а находки `--xray`
+            # (деление на ноль, границы, переполнения) МОЛЧА ВЫБРАСЫВАЛИСЬ —
+            # поэтому «0 находок» по Rust-целям читалось как «код чист», хотя
+            # детекторы срабатывали. Теперь они идут тем же путём, что C:
+            # физическое подтверждение `rustc -C overflow-checks=on` на значениях
+            # контрпримера (`confirm_rust`), иначе SMT_CANDIDATE с причиной.
+            _rwork = work_root / repo.replace("/", "__") / "w"
+            for f in findings:
+                if not is_public(f["fn"]):
+                    items.append({"level": "PRIVATE_HELPER", "file": str(
+                        p.relative_to(dest)), "line": f["line"], "fn": f["fn"],
+                        "detail": "internal helper", "model": f.get("model") or {}})
+                    continue
+                level, detail = confirm_rust(p, f, _rwork / "rs")
+                items.append({"level": level, "file": str(p.relative_to(dest)),
+                              "line": f["line"], "fn": f["fn"], "detail": detail,
+                              "model": f.get("model") or {}})
             # ТРИ ПРОВЕРЕННЫХ КЛАССА (окно №38): eq-hash, eq-ord, ord-non-total
             # живут в law_hunter и уже дали влитые фиксы в Zed и Woxi. Именно
             # они, а не Python-деление, приносят готовое к отправке.
@@ -879,7 +989,62 @@ def selftest() -> int:
           % ("OK" if ok else "FAIL", _a[0], _b[0], _c[0], _e[0], _d[0]))
     bad += 0 if ok else 1
 
-    print("[NIGHTLY-HUNTER-SELFTEST] точек 17 | провалов: %d" % bad)
+    # --- ДЕФЕКТ #772: ОТСЕВ СЛУЖЕБНЫХ КАТАЛОГОВ (ДВУСТОРОННЕ) ---
+    # ИЗМЕРЕНО: все 3 кандидата прогона C/Zig пришли из `research/` и `misctools/`.
+    _res = is_public_path(Path("research/brotlidump.py"))
+    _mis = is_public_path(Path("misctools/lldb/lldb_webkit.py"))
+    _src = is_public_path(Path("src/c/dec/decode.c"))
+    ok = (not _res) and (not _mis) and _src
+    print("[%s] #772 отсев: research=%s misctools=%s src=%s" %
+          ("OK" if ok else "FAIL", not _res, not _mis, _src))
+    bad += 0 if ok else 1
+
+    # --- ДЕФЕКТ #772: HEADER-ONLY БИБЛИОТЕКА (ДВУСТОРОННЕ) ---
+    # «stb-класс»: заголовки с ОПРЕДЕЛЕНИЯМИ -> библиотека; заголовок только с
+    # прототипами (`;`) -> НЕ библиотека (иначе любой список с одним .h пройдёт).
+    with tempfile.TemporaryDirectory(prefix="kern_hdr_") as hd:
+        hroot = Path(hd)
+        (hroot / "README.md").write_text("single-header libs\n", encoding="utf-8")
+        for i in range(3):
+            hbody = "int api_%d(int x) { return x + %d; }\n" % (i, i)
+            hbody += "/* " + "x" * 12000 + " */\n"
+            (hroot / ("lib%d.h" % i)).write_text(hbody, encoding="utf-8")
+        _hdr = is_library(hroot)
+        # Второй корень: README + ОДИН заголовок с одними ПРОТОТИПАМИ (список).
+        droot = hroot / "decl_only"
+        droot.mkdir()
+        (droot / "README.md").write_text("docs only\n", encoding="utf-8")
+        dbody = "void f(void);\nvoid g(int);\n" + "/* " + "y" * 40000 + " */\n"
+        (droot / "only.h").write_text(dbody, encoding="utf-8")
+        _decl = is_library(droot)
+    ok = _hdr and not _decl
+    print("[%s] #772 header-only: stb-класс=%s прототипы-только=%s" %
+          ("OK" if ok else "FAIL", _hdr, _decl))
+    bad += 0 if ok else 1
+
+    # --- ДЕФЕКТ #773: `--xray` ДЛЯ RUST (ДВУСТОРОННЕ) ---
+    # Публичная функция с делением -> идёт в подтверждение (не выбрасывается);
+    # приватный хелпер -> PRIVATE_HELPER (публичного API не касается).
+    with tempfile.TemporaryDirectory(prefix="kern_rs_") as rd:
+        rroot = Path(rd)
+        rsrc = (
+            "pub fn ratio(a: i64, b: i64) -> i64 { a / b }\n"
+            "fn _helper(a: i64, b: i64) -> i64 { a / b }\n"
+        )
+        (rroot / "lib.rs").write_text(rsrc, encoding="utf-8")
+        _fs = [f for f in _scan_file(rroot / "lib.rs") if f["kind"] == "div0"]
+        _pub = [f for f in _fs if f["fn"] == "ratio"]
+        _prv = [f for f in _fs if f["fn"] == "_helper"]
+        _lev_pub = confirm_rust(rroot / "lib.rs", _pub[0], rroot / "w")[0] if _pub else "-"
+        _lev_prv = ("PRIVATE_HELPER" if _prv and not is_public(_prv[0]["fn"])
+                    else confirm_rust(rroot / "lib.rs", _prv[0], rroot / "w")[0] if _prv else "-")
+        ok = bool(_pub) and bool(_prv) and _lev_prv == "PRIVATE_HELPER" and _lev_pub in (
+            "RUNTIME_CONFIRMED", "SMT_CANDIDATE")
+        print("[%s] #773 rust xray: публичная -> %s · приватная -> %s" %
+              ("OK" if ok else "FAIL", _lev_pub, _lev_prv))
+        bad += 0 if ok else 1
+
+    print("[NIGHTLY-HUNTER-SELFTEST] точек 20 | провалов: %d" % bad)
     ok = True
     return 0 if bad == 0 else 1
 
