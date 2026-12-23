@@ -32,11 +32,11 @@ Can-fail cases: **<!-- fact:canfail_cases -->279**, of which
 | Cross-architecture | <!-- fact:cross_arch_passed -->443 passed / <!-- fact:cross_arch_skipped -->8 skipped / 0 failed |
 | QuixBugs | <!-- fact:quixbugs.smt -->6/40 formal SMT · <!-- fact:quixbugs.differential -->40/40 live differential (29 value + 10 crash + 1 hang) · <!-- fact:quixbugs.explored -->0 EXPLORED |
 | Literal anchors | <!-- fact:anchors -->232 |
-| Version | `v2.10.0` |
+| Version | `v2.11.0` |
 
 ## Defect journal
 
-Numbered entries: **565**.
+Numbered entries: **566**.
 
 | Explicit status | Count |
 | --- | --- |
@@ -45,7 +45,7 @@ Numbered entries: **565**.
 | Real defect found by KERN in a third-party repo | 3 |
 | Documented limitation (we live with it; it is not a defect) | 0 |
 | Decision: considered and not adopted | 1 |
-| Rows in the earlier journal format (category column, no status) | 215 |
+| Rows in the earlier journal format (category column, no status) | 216 |
 
 **Open technical defects: 0**
 
@@ -55,7 +55,7 @@ Numbered entries: **565**.
 > only when its status **starts with** `ОТКРЫТ`. Earlier rows are never
 > re-interpreted: assigning them a status would invent data.
 
-Highest defect number in the journal: **<!-- fact:max_defect -->774**.
+Highest defect number in the journal: **<!-- fact:max_defect -->775**.
 Every entry names its cause and its fix; entries are never deleted.
 
 ## External state

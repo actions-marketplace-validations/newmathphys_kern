@@ -172,11 +172,11 @@ KERN заблокировал 5/5
 
 [![KERN CI](https://github.com/newmathphys/kern/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/newmathphys/kern/actions/workflows/ci.yml)
 [![Zig 0.17.0](https://img.shields.io/badge/Zig-0.17.0-F7A41D?logo=zig&logoColor=white)](https://ziglang.org/)
-[![Core tests](https://img.shields.io/badge/core_tests-460%2F460_with_z3-brightgreen)](src/)
+[![Core tests](https://img.shields.io/badge/core_tests-645%2F645_with_z3-brightgreen)](src/)
 [![KERN-Next tests](https://img.shields.io/badge/KERN--Next_tests-53%2F53-brightgreen)](src/next/)
 [![Lean 4](https://img.shields.io/badge/Lean_4-9_files_%C2%B7_147_theorems_%C2%B7_0_sorry-blue)](formal/)
 [![MC/DC](https://img.shields.io/badge/MC%2FDC_decision_coverage-100%25-brightgreen)](src/cov.zig)
-[![Can-fail](https://img.shields.io/badge/can--fail_harness-268%2F267-blueviolet)](tools/canfail.py)
+[![Can-fail](https://img.shields.io/badge/can--fail_harness-279_cases-blueviolet)](tools/canfail.py)
 [![Cross-arch](https://img.shields.io/badge/ARM64_%2B_POWERPC64-QEMU_393_passed_%2F_8_skipped-success)](#cross-architecture)
 [![GitHub Action](https://img.shields.io/badge/GitHub_Action-KERN_verification_gate-238636?logo=githubactions&logoColor=white)](action.yml)
 [![Release downloads](https://img.shields.io/github/downloads/newmathphys/kern/total?color=3fb950&label=release%20downloads)](https://github.com/newmathphys/kern/releases)
@@ -577,7 +577,7 @@ the release, verifies the published SHA-256, and prints `PILOT RECEIPT: PASS (8/
 **Run it on YOUR code (archive only — no repository, no Zig, no Python needed):**
 
 ```bash
-VER=v2.10.0   # set the release tag
+VER=v2.11.0   # set the release tag
 base=https://github.com/newmathphys/kern/releases/download/$VER
 curl -4 -fsSLO $base/kerna-dist-$VER.tar.gz && curl -4 -fsSLO $base/SHA256SUMS
 grep kerna-dist-$VER SHA256SUMS | sha256sum -c -     # must print: OK
@@ -594,20 +594,30 @@ input)» — and that is not the same as «clean». The SARIF file drops straigh
 `github/codeql-action/upload-sarif`.
 
 
-For AI agents, `examples/kern_mcp_server.py` exposes the gate over the **Model
-Context Protocol** (9 tools: `kern_verify_smt`, `kern_prove_with_checker`,
-`kern_verify_multi_belnap`, `kern_verify_python`, `kern_check_equivalence`,
-`kern_xray_code`, `kern_verify_action`, `kern_rlvr_reward` —
-the last one proves a refactoring preserves behaviour **without writing any
-contracts**):
+For AI agents, KERN exposes the gate over the **Model Context Protocol** — 9 tools:
+`kern_verify_smt`, `kern_prove_with_checker`, `kern_verify_multi_belnap`,
+`kern_verify_python`, `kern_check_equivalence` (proves a refactoring preserves
+behaviour **without writing any contracts**), `kern_xray_code`, `kern_guard`,
+`kern_verify_action`, `kern_rlvr_reward`. The appliance ships its own MCP server,
+so no clone and no Python are needed:
+
+```json
+{"mcpServers": {"kern": {"command": "/path/to/kerna-dist-v2.11.0/kerna",
+  "args": ["mcp"]}}}
+```
+
+<details><summary>Developer setup (source checkout, needs Python + z3)</summary>
 
 ```json
 {"mcpServers": {"kern": {"command": "python3",
   "args": ["/path/to/kern/examples/kern_mcp_server.py"]}}}
 ```
 
+</details>
+
 ```bash
 make mcp-selftest   # drives the server over stdio: 22 live checks, all 9 tools
+```
 
 ```bash
 # Kernel in the browser: 7 kern_wasm_* functions (121 486 B), no syscalls
@@ -621,7 +631,6 @@ The WASM module exports JOIN_K (Belnap lattice), the admission check, the
 touching the internal allocator arena. That is 7 `kern_wasm_*` functions plus the
 two wasm-internal names `memory` / `__stack_pointer`, i.e. 9 export entries in total. `proof_check` re-checks proofs
 from memory only; the solver bridge is deliberately outside the module.
-```
 
 ---
 
@@ -988,9 +997,9 @@ and Lean 4 (only for `formal/`).
 
 ```bash
 # 0. Try it with no toolchain at all (verified 2026-10-17, image 364 MB)
-docker build -t kern:2.4.0 .                        # context ~4.3 MB (.dockerignore)
-docker run --rm kern:2.4.0                          # integrity check: header + Merkle root
-docker run --rm kern:2.4.0 verify /kern/toy.kimg    # the Truth Gate: SAT -> e=0 (F), UNSAT -> e=1 (T)
+docker build -t kern:2.11.0 .                        # context ~4.3 MB (.dockerignore)
+docker run --rm kern:2.11.0                          # integrity check: header + Merkle root
+docker run --rm kern:2.11.0 verify /kern/toy.kimg    # the Truth Gate: SAT -> e=0 (F), UNSAT -> e=1 (T)
 
 # 1. Toolchain (Zig 0.17.0)
 export PATH="$HOME/opt/zig-x86_64-linux-0.17.0:$PATH"
@@ -1049,20 +1058,20 @@ make evidence      # re-run every check and store its log in docs/evidence/
 ### Docker
 
 ```bash
-docker build -t kern:2.0 .
-docker run --rm kern:2.0                        # integrity check on the golden image
-docker run --rm kern:2.0 verify /kern/toy.kimg  # run the Truth Gate
+docker build -t kern:2.11.0 .
+docker run --rm kern:2.11.0                        # integrity check on the golden image
+docker run --rm kern:2.11.0 verify /kern/toy.kimg  # run the Truth Gate
 ```
 
 ---
 
 ### Prebuilt static binary and GitHub Action
 
-No toolchain needed. Release `v2.8.1` ships a statically linked `x86_64-linux-musl`
+No toolchain needed. Release `v2.11.0` ships a statically linked `x86_64-linux-musl`
 binary, so `kernc` runs on any x86-64 Linux without Zig:
 
 ```bash
-base=https://github.com/newmathphys/kern/releases/download/v2.10.0
+base=https://github.com/newmathphys/kern/releases/download/v2.11.0
 curl -fsSLO "$base/kernc-x86_64-linux-musl"
 curl -fsSLO "$base/SHA256SUMS"
 sha256sum -c SHA256SUMS          # verify BEFORE running
@@ -1079,7 +1088,7 @@ chmod +x kernc-x86_64-linux-musl && ./kernc-x86_64-linux-musl --version
 Or use it as a step in your own workflow:
 
 ```yaml
-- uses: newmathphys/kern@v2.10.0
+- uses: newmathphys/kern@v2.11.0
   with:
     args: verify --image project.kimg
 ```
@@ -1176,7 +1185,7 @@ docs/           specification, METRICS.md, TEST_CATALOG.md, capability status, e
 | [`docs/PROJECT.md`](docs/PROJECT.md) | project description, architecture, history |
 | [`docs/METRICS.md`](docs/METRICS.md) | every measurement + the defect journal |
 | [`docs/TEST_CATALOG.md`](docs/TEST_CATALOG.md) | all test declarations, generated from source |
-| [`docs/CAPABILITY_STATUS.md`](docs/CAPABILITY_STATUS.md) | what works, what doesn't, defect registry #1–#<!-- fact:max_defect -->774 |
+| [`docs/CAPABILITY_STATUS.md`](docs/CAPABILITY_STATUS.md) | what works, what doesn't, defect registry #1–#<!-- fact:max_defect -->775 |
 | [`docs/FIELD_AUDIT_REPORT.md`](docs/FIELD_AUDIT_REPORT.md) | field audit of **14 real repositories** (Zig, C, Rust, TypeScript, Go, Python, Lean 4): scorecard 40 D → 78 B … 54 D → 84 B, X-Ray `[CRASH PATH]` **469 → 8**, and the seven defects the run itself exposed (#178–#184) |
 | [`audits/README.md`](audits/README.md) | shadow-contract audits on **real code** from four projects (Zig std, TigerBeetle, Ghostty, andrewrk's allocator): 9 functions, **3 PROVEN / 5 REFUTED / 1 honest SKIP**, regenerated by `make audits` into [`EVIDENCE.md`](audits/EVIDENCE.md) and sealed into `audits/real_code_corpus.kimg` — plus the measurement showing why a naive "run KERN over 50 repos" produces zeros |
 | [`docs/README.md`](docs/README.md) | documentation map |

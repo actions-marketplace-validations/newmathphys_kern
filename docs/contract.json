@@ -1,15 +1,15 @@
 {
  "schema": "kern.contract/1",
- "generated_at": "2026-12-22T19:31:36Z",
+ "generated_at": "2026-12-23T09:36:27Z",
  "generator": "tools/gen_contract.py",
  "sources": [
   {
    "path": "docs/facts.json",
-   "sha256": "56e1ad7bcdc9cfb9714cdd500c16f2495cddd1202b8f1582b1ac51c7e8932c37"
+   "sha256": "33a25c1b43d824652b936beaada8672d97b1eba6ddcd5351ad022b6b245cecb6"
   },
   {
    "path": "docs/CAPABILITY_STATUS.md",
-   "sha256": "104bc18c8e07be61cd8a0b4442bc7f5fd32a8f72791b81f2007d6e5b8b558fa4"
+   "sha256": "5a7b23d0303d911e3b38ef5bac76b0f52ff259fd99429b6470507366dc3761df"
   },
   {
    "path": "formal/certification/KNOWN_LIMITATIONS.md",
@@ -43,7 +43,7 @@
   }
  },
  "facts": {
-  "version": "v2.10.0",
+  "version": "v2.11.0",
   "core_tests": 645,
   "next_tests": 53,
   "catalog": 676,
@@ -57,7 +57,7 @@
   "cross_arch_passed": 443,
   "cross_arch_skipped": 8,
   "anchors": 232,
-  "max_defect": 774,
+  "max_defect": 775,
   "lean_theorems": 147,
   "quixbugs": {
    "smt": 6,
@@ -68,7 +68,7 @@
    "explored": 0
   }
  },
- "capability_rows": 916,
+ "capability_rows": 917,
  "trust_boundaries": [
   "8.1 Дефект, найденный при снятии этого дампа",
   "8.2 Характерные примеры (дословно из условий)",
